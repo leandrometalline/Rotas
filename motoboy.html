@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#12324f">
+<title>Minha rota – Metal Line</title>
+<style>
+:root{--c:#12324f;--bg:#f2f3f5;--ink:#15191e;--mut:#5d6670;--line:#dde1e6;--ok:#1f7a3d;--bad:#b3261e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:40px}
+header{background:var(--c);color:#fff;padding:14px 16px 16px;position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0}
+header .sub{opacity:.85;font-size:13px;margin-top:2px}
+.bar{height:8px;background:rgba(255,255,255,.3);border-radius:4px;margin-top:10px;overflow:hidden}
+.bar>div{height:100%;background:#fff;width:0;transition:width .3s}
+main{padding:12px}
+.gps{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px;border:1px solid var(--line)}
+.gps.on{border-color:var(--ok);background:#effaf2}
+.gps p{margin:6px 0 0;font-size:13px;color:var(--mut)}
+button{font:inherit;border:0;border-radius:10px;padding:14px 12px;cursor:pointer;font-weight:600;width:100%}
+.b-main{background:var(--c);color:#fff}
+.b-ok{background:var(--ok);color:#fff}
+.b-nok{background:#fff;color:var(--bad);border:2px solid var(--bad)}
+.b-nav{background:#1a73e8;color:#fff}
+.b-light{background:#e9ecef;color:var(--ink);font-weight:500;padding:10px}
+.robs{background:#fff3e0;border-left:5px solid #e65100;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-weight:600}
+.stop{background:#fff;border-radius:12px;margin-bottom:10px;border:1px solid var(--line);overflow:hidden}
+.stop .hd{display:flex;gap:10px;padding:12px;align-items:flex-start;cursor:pointer}
+.n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;display:grid;place-items:center}
+.stop.ok .n{background:var(--ok)}.stop.nok .n{background:#222}
+.stop.ok,.stop.nok{opacity:.65}
+.stop.next{border:2px solid var(--c);box-shadow:0 2px 10px rgba(0,0,0,.12);opacity:1}
+.nm{font-weight:700}
+.ad{color:var(--mut);font-size:14px}
+.meta{font-size:13px;color:var(--mut);margin-top:2px}
+.obs{margin-top:6px;background:#fdecea;color:var(--bad);font-weight:700;font-size:14px;padding:6px 8px;border-radius:6px}
+.st{font-size:13px;font-weight:700;margin-top:4px}
+.stop.ok .st{color:var(--ok)}.stop.nok .st{color:#222}
+.act{padding:0 12px 12px;display:grid;gap:8px}
+.act .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.why{display:grid;gap:6px}
+.why input{font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;width:100%}
+.msg{text-align:center;color:var(--mut);padding:30px 16px}
+.done-all{background:#effaf2;border:2px solid var(--ok);border-radius:12px;padding:16px;text-align:center;font-weight:600;margin-bottom:12px}
+.toast{position:fixed;left:12px;right:12px;bottom:12px;background:#222;color:#fff;padding:12px;border-radius:10px;text-align:center;font-size:14px;z-index:9;display:none}
+</style>
+</head>
+<body>
+<header><h1 id="tt">Minha rota</h1><div class="sub" id="sub">Carregando…</div><div class="bar"><div id="pb"></div></div></header>
+<main id="main"><div class="msg">Carregando sua rota…</div></main>
+<div class="toast" id="toast"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('mb_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('mb_'+k,JSON.stringify(v))}catch(e){}}};
+const hm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const h=decodeURIComponent(location.hash.slice(1));const cut=h.lastIndexOf('/');
+const FB='https://'+h.slice(0,cut),TOK=h.slice(cut+1);
+let R=null,open=null,why=null,watch=null,lastSent=0,lastPos=null,wake=null,queue=LS.get('q_'+TOK,[]);
+
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
+async function req(path,method,body){const r=await fetch(FB+'/r/'+TOK+(path?'/'+path:'')+'.json',{method:method||'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(r.status);return r.json()}
+const arr=p=>Array.isArray(p)?p.map((x,i)=>x&&{...x,_k:i}).filter(Boolean):Object.entries(p||{}).map(([k,x])=>({...x,_k:k}));
+
+async function load(){
+  if(cut<1||TOK.length<24){$('main').innerHTML='<div class="msg">Link inválido. Peça um novo link para o responsável pelas entregas.</div>';$('sub').textContent='';return}
+  try{const d=await req('');if(!d){$('main').innerHTML='<div class="msg">Rota não encontrada. Ela pode ter sido apagada.</div>';return}R=d;render()}
+  catch(e){if(!R)$('main').innerHTML='<div class="msg">Sem internet. Tentando de novo…</div>'}
+}
+function render(){
+  const P=arr(R.p);const done=P.filter(x=>x.st).length,ok=P.filter(x=>x.st==='ok').length;
+  document.documentElement.style.setProperty('--c',R.cor||'#12324f');
+  $('tt').textContent='Rota '+(R.nome||'');$('sub').textContent=`${ok} de ${P.length} entregues${done>ok?` · ${done-ok} não entregue${done-ok>1?'s':''}`:''}`;
+  $('pb').style.width=(P.length?done/P.length*100:0)+'%';
+  const nx=P.find(x=>!x.st);if(open==null&&nx)open=nx.id;
+  const on=watch!=null;
+  let html=`<div class="gps${on?' on':''}">${on?`<b>📍 Localização ligada</b><p>${lastSent?'Enviada às '+hm(lastSent):'Aguardando o GPS…'} · mantenha esta página aberta e volte para ela após cada entrega.</p><button class="b-light" data-gps="0" style="margin-top:8px">Desligar localização</button>`
+    :`<button class="b-main" data-gps="1">${done?'Ligar localização':'Iniciar rota e ligar localização'}</button><p>Sua localização é enviada à Metal Line só enquanto estiver ligada, para acompanhar as entregas da rota.</p>`}</div>`;
+  if(R.obs)html+=`<div class="robs">⚠️ ${esc(R.obs)}</div>`;
+  if(!nx&&P.length)html+=`<div class="done-all">✅ Rota concluída!<br><span style="font-weight:400">Volte à base e entregue o romaneio e os valores ao financeiro.</span></div>`;
+  if(queue.length)html+=`<div class="robs" style="background:#eef3ff;border-color:#1a73e8">${queue.length} atualização(ões) aguardando internet para enviar.</div>`;
+  html+=P.map((x,i)=>{const isOpen=open===x.id,cls=(x.st?x.st:'')+(nx&&nx.id===x.id?' next':'');
+    let a='';
+    if(isOpen&&!x.st){
+      a=why===x.id?`<div class="act"><div class="why"><b>Por que não foi entregue?</b>
+        ${['Cliente ausente','Endereço não encontrado','Cliente recusou','Local fechado'].map(t=>`<button class="b-light" data-why="${esc(t)}" data-id="${x.id}">${t}</button>`).join('')}
+        <input id="wt" placeholder="Outro motivo"><button class="b-nok" data-why="" data-id="${x.id}">Confirmar com o motivo acima</button><button class="b-light" data-cancel="1">Voltar</button></div></div>`
+      :`<div class="act"><a href="${esc('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(x.end||(x.lat+','+x.lng)))}" target="_blank" rel="noopener"><button class="b-nav">Navegar até aqui</button></a>
+        <div class="two"><button class="b-ok" data-ok="${x.id}">Entregue ✓</button><button class="b-nok" data-nok="${x.id}">Não entregue</button></div></div>`}
+    else if(isOpen&&x.st)a=`<div class="act"><button class="b-light" data-undo="${x.id}">Desfazer (marcar como pendente)</button></div>`;
+    return `<div class="stop ${cls}"><div class="hd" data-open="${x.id}"><span class="n">${x.st==='ok'?'✓':x.st==='nok'?'✕':i+1}</span><div>
+      <div class="nm">${esc(x.nome)}</div><div class="ad">${esc(x.end)}</div>
+      <div class="meta">${x.eta?'previsão '+esc(x.eta):''}${x.doc?' · doc '+esc(x.doc):''}${x.val?' · R$ '+Number(x.val).toFixed(2).replace('.',','):''}</div>
+      ${x.obs?`<div class="obs">⚠️ ${esc(x.obs)}</div>`:''}
+      ${x.st==='ok'?`<div class="st">Entregue às ${esc(x.h)}</div>`:x.st==='nok'?`<div class="st">Não entregue às ${esc(x.h)}${x.mot?' – '+esc(x.mot):''}</div>`:''}
+    </div></div>${a}</div>`}).join('');
+  $('main').innerHTML=html;
+}
+async function mark(id,st,mot){
+  const P=arr(R.p);const x=P.find(y=>y.id===id);if(!x)return;
+  const upd=st?{st,h:hm(Date.now()),mot:mot||'',t:Date.now(),...(lastPos?{la:lastPos.lat,ln:lastPos.lng}:{})}:{st:null,h:null,mot:null,t:null};
+  Object.assign(x,upd);if(Array.isArray(R.p))R.p[x._k]=Object.assign(R.p[x._k],upd);else R.p[x._k]=Object.assign(R.p[x._k],upd);
+  why=null;const nx=arr(R.p).find(y=>!y.st);open=nx?nx.id:null;render();
+  queue.push({id,upd});LS.set('q_'+TOK,queue);flush();
+  if(st)toast(st==='ok'?'Entrega confirmada ✓':'Registrado como não entregue');
+  sendPos(true);
+}
+async function flush(){
+  while(queue.length){const q=queue[0];
+    try{const P=arr(await req('p'));const k=P.find(y=>y.id===q.id)?._k;if(k==null){queue.shift();continue}
+      await req('p/'+k,'PATCH',q.upd);queue.shift();LS.set('q_'+TOK,queue)}catch(e){break}}
+  if(R)render();
+}
+// ---- GPS ----
+async function sendPos(force){
+  if(!lastPos)return;const now=Date.now();if(!force&&now-lastSent<20000)return;
+  try{await req('pos','PUT',{lat:lastPos.lat,lng:lastPos.lng,acc:lastPos.acc,t:now});lastSent=now;if(watch!=null)render()}catch(e){}
+}
+async function keepAwake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen')}catch(e){}}
+function gpsOn(){
+  if(!('geolocation' in navigator)){toast('Este celular não permite localização pelo navegador.');return}
+  watch=navigator.geolocation.watchPosition(p=>{lastPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};sendPos(false)},
+    e=>{if(e.code===1){toast('Permita a localização para este site nas configurações do navegador.');gpsOff()}},{enableHighAccuracy:true,maximumAge:15000,timeout:30000});
+  LS.set('gps_'+TOK,true);keepAwake();render();
+}
+function gpsOff(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;LS.set('gps_'+TOK,false);try{wake&&wake.release()}catch(e){}render()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){keepAwake();load();flush();sendPos(true)}});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-open],[data-ok],[data-nok],[data-why],[data-cancel],[data-undo],[data-gps]');if(!t)return;const d=t.dataset;
+  if(d.gps!=null){d.gps==='1'?gpsOn():gpsOff();return}
+  if(d.ok!=null){mark(+d.ok,'ok');return}
+  if(d.nok!=null){why=+d.nok;render();return}
+  if(d.cancel!=null){why=null;render();return}
+  if(d.why!=null){const m=d.why||($('wt')?.value||'').trim();if(!m){toast('Escolha ou escreva o motivo.');return}mark(+d.id,'nok',m);return}
+  if(d.undo!=null){mark(+d.undo,null);return}
+  if(d.open!=null){const id=+d.open;open=open===id?null:id;why=null;render()}
+});
+load().then(()=>{if(LS.get('gps_'+TOK,false)&&R)gpsOn();flush()});
+setInterval(()=>{if(document.visibilityState==='visible'&&why==null)load();flush()},60000);
+setInterval(()=>sendPos(true),60000);
+}
+</script>
+</body>
+</html>
