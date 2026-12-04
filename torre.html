@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torre de controle – Entregas Metal Line</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0d1620;--panel:#15212d;--line:#243444;--ink:#eef3f7;--mut:#8fa3b5;--ok:#35c26b;--bad:#ff5a4f;--warn:#ffb020}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.top{display:flex;align-items:center;gap:28px;padding:12px 22px;background:#0a121a;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px}
+.top .clk{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin-left:auto}
+.top .dt{color:var(--mut);font-size:15px}
+.kp{display:flex;gap:22px}
+.kp div{text-align:center}
+.kp b{display:block;font-size:30px;font-variant-numeric:tabular-nums;line-height:1.1}
+.kp span{font-size:12px;color:var(--mut)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 470px;min-height:0}
+#map{height:100%;background:#1b2632}
+aside{border-left:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;padding:12px;gap:10px}
+#cards{display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.rc{background:var(--panel);border-radius:10px;padding:10px 12px;border-left:7px solid var(--c)}
+.rc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rc .nm{font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc .ct{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:9px;background:#0a121a;border-radius:5px;overflow:hidden;margin:6px 0;display:flex}
+.bar i{display:block;height:100%}
+.rc .l{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc .l b{color:var(--ink);font-weight:600}
+.al{color:var(--bad)!important;font-weight:700}
+.wr{color:var(--warn)!important;font-weight:700}
+.okc{color:var(--ok)!important;font-weight:700}
+h2{font-size:13px;color:var(--mut);margin:4px 0 0;font-weight:600}
+#feed{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:5px}
+.ev{display:grid;grid-template-columns:52px 14px 1fr;gap:8px;align-items:center;font-size:14px;background:var(--panel);border-radius:8px;padding:6px 10px}
+.ev .t{color:var(--mut);font-variant-numeric:tabular-nums}
+.ev .d{width:12px;height:12px;border-radius:50%}
+.ev span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk{width:20px;height:20px;border-radius:50%;color:#fff;font:700 11px/16px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.bike{width:44px;height:44px;line-height:38px;font-size:15px;border:3px solid #fff;outline:3px solid #000;border-radius:50%;color:#fff;font-weight:800;text-align:center;box-shadow:0 0 0 6px rgba(255,255,255,.25)}
+.bike.old{opacity:.55}
+.base{width:30px;height:30px;line-height:26px;border-radius:6px;background:#000;color:#fff;font:800 14px system-ui;text-align:center;border:2px solid #fff}
+#ov{position:fixed;inset:0;display:none;place-items:center;background:rgba(10,18,26,.92);z-index:2000;text-align:center;font-size:24px;padding:30px}
+#ov small{display:block;color:var(--mut);font-size:16px;margin-top:10px}
+@media(max-width:1100px){main{grid-template-columns:1fr;grid-template-rows:55vh auto}aside{border-left:0;overflow:auto}body{overflow:auto}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Torre de controle · Entregas Metal Line</h1>
+  <div class="kp">
+    <div><b id="kOk">–</b><span>entregues</span></div>
+    <div><b id="kNok" style="color:var(--bad)">–</b><span>não entregues</span></div>
+    <div><b id="kPen">–</b><span>pendentes</span></div>
+    <div><b id="kPct">–</b><span>concluído</span></div>
+    <div><b id="kRun">–</b><span>motoboys em rota</span></div>
+  </div>
+  <div class="clk" id="clk">--:--</div><div class="dt" id="dt"></div>
+</div>
+<main>
+  <div id="map"></div>
+  <aside><div id="cards"></div><h2>Últimos acontecimentos</h2><div id="feed"></div></aside>
+</main>
+<div id="ov"><div id="ovt">Carregando…</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const dayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const h=decodeURIComponent(location.hash.slice(1)),cut=h.lastIndexOf('/');
+const FB='https://'+h.slice(0,cut),TT=h.slice(cut+1);
+const arr=p=>Array.isArray(p)?p.filter(Boolean):Object.values(p||{});
+const toMin=s=>{const m=/^(\d\d):(\d\d)$/.exec(s||'');return m?+m[1]*60+ +m[2]:null};
+
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([-22.9,-43.4],11);
+const TILES=['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png','https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'];
+let ti=0,te=0,tl;function tiles(){if(tl)map.removeLayer(tl);te=0;tl=L.tileLayer(TILES[ti],{maxZoom:19,attribution:ti?'Tiles © Esri':'© OpenStreetMap'}).addTo(map);tl.on('tileerror',()=>{if(++te===8&&ti<TILES.length-1){ti++;tiles()}})}tiles();
+const layer=L.layerGroup().addTo(map);
+let IDX=null,R={},fitted=0;
+
+function ov(t,sub){$('ov').style.display=t?'grid':'none';$('ovt').innerHTML=t?esc(t)+(sub?`<small>${esc(sub)}</small>`:''):''}
+async function get(path){const r=await fetch(FB+'/'+path+'.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
+async function loadIdx(){
+  if(cut<1||TT.length<32){ov('Link da torre inválido.','Copie o link no painel do roteirizador, no quadro "Acompanhamento ao vivo".');return}
+  try{IDX=await get('t/'+TT);
+    if(!IDX)ov('Nenhuma rota publicada ainda.','Assim que o roteirizador publicar as rotas, elas aparecem aqui.');
+    else if(IDX.day!==dayStr())ov('Aguardando as rotas de hoje.','Último dia publicado: '+IDX.day.split('-').reverse().join('/'));
+    else{ov('');await loadRoutes()}
+  }catch(e){ov('Sem conexão com o banco ('+e.message+').','Tentando de novo em 1 minuto.')}
+}
+async function loadRoutes(){
+  if(!IDX||IDX.day!==dayStr())return;
+  await Promise.all(arr(IDX.rotas).map(async x=>{try{R[x.tok]=await get('r/'+x.tok)}catch(e){}}));
+  draw();
+}
+function draw(){
+  layer.clearLayers();const pts=[];const now=Date.now(),nowMin=new Date().getHours()*60+new Date().getMinutes();
+  if(IDX.base){L.marker([IDX.base.lat,IDX.base.lng],{icon:L.divIcon({className:'',html:'<div class="base">B</div>',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(layer);pts.push([IDX.base.lat,IDX.base.lng])}
+  let tOk=0,tNok=0,tAll=0,run=0;const evs=[];
+  const cards=arr(IDX.rotas).map((x,ri)=>{const d=R[x.tok];if(!d)return'';const P=arr(d.p),c=x.cor||'#888';
+    const ok=P.filter(p=>p.st==='ok').length,nok=P.filter(p=>p.st==='nok').length,n=P.length;tOk+=ok;tNok+=nok;tAll+=n;
+    const nx=P.find(p=>!p.st);if(nx&&d.pos&&now-d.pos.t<20*60000)run++;
+    if(IDX.base)L.polyline([[IDX.base.lat,IDX.base.lng],...P.map(p=>[p.lat,p.lng])],{color:c,weight:3,opacity:.45,dashArray:'6 6'}).addTo(layer);
+    P.forEach((p,i)=>{pts.push([p.lat,p.lng]);
+      L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:`<div class="mk" style="background:${p.st==='ok'?'#2e9e44':p.st==='nok'?'#111':c}">${p.st==='ok'?'✓':p.st==='nok'?'✕':i+1}</div>`,iconSize:[20,20],iconAnchor:[10,10]})}).addTo(layer);
+      if(p.st&&p.t)evs.push({t:p.t,c,txt:`${x.nome.replace(/^Motoboy \d+ – /,'')}: ${p.st==='ok'?'entregou':'NÃO entregou'} ${p.nome}${p.mot?' ('+p.mot+')':''}`,bad:p.st==='nok'})});
+    let posTxt='Localização desligada',posCls='al';
+    if(d.pos){const age=Math.round((now-d.pos.t)/60000);posTxt=age<1?'Posição agora':`Posição há ${age} min`;posCls=age>15&&nx?'al':age>5&&nx?'wr':'';
+      L.marker([d.pos.lat,d.pos.lng],{zIndexOffset:1000,icon:L.divIcon({className:'',html:`<div class="bike${age>15?' old':''}" style="background:${c}">M${(x.nome.match(/^Motoboy (\d+)/)||[0,ri+1])[1]}</div>`,iconSize:[44,44],iconAnchor:[22,22]})}).addTo(layer);pts.push([d.pos.lat,d.pos.lng])}
+    if(!nx){posTxt='Rota concluída';posCls='okc'}
+    const late=nx&&toMin(nx.eta)!=null&&nowMin-toMin(nx.eta)>20;
+    return `<div class="rc" style="--c:${c}"><div class="h"><span class="nm">${esc(x.nome)}</span><span class="ct">${ok}/${n}</span></div>
+      <div class="bar"><i style="width:${n?ok/n*100:0}%;background:var(--ok)"></i><i style="width:${n?nok/n*100:0}%;background:var(--bad)"></i></div>
+      <div class="l">${nx?`Próxima: <b>${esc(nx.nome)}</b>${nx.eta?` · prev. ${esc(nx.eta)}`:''}${late?' · <span class="al">ATRASADO</span>':''}`:'<span class="okc">Todas as entregas finalizadas</span>'}</div>
+      <div class="l"><span class="${posCls}">${posTxt}</span>${nok?` · <span class="al">${nok} não entregue${nok>1?'s':''}</span>`:''}</div></div>`}).join('');
+  $('cards').innerHTML=cards;
+  $('kOk').textContent=tOk;$('kNok').textContent=tNok;$('kPen').textContent=tAll-tOk-tNok;$('kPct').textContent=tAll?Math.round((tOk+tNok)/tAll*100)+'%':'–';$('kRun').textContent=run;
+  evs.sort((a,b)=>b.t-a.t);
+  $('feed').innerHTML=evs.slice(0,12).map(e=>`<div class="ev"><span class="t">${hm(e.t)}</span><span class="d" style="background:${e.c}"></span><span${e.bad?' class="al"':''}>${esc(e.txt)}</span></div>`).join('')||'<div class="ev"><span></span><span></span><span style="color:var(--mut)">Nenhuma entrega finalizada ainda.</span></div>';
+  if(pts.length&&(!fitted||now-fitted>5*60000)){map.fitBounds(pts,{padding:[40,40]});fitted=now}
+}
+function clock(){const d=new Date();$('clk').textContent=hm(d);$('dt').textContent=d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}
+clock();setInterval(clock,10000);
+loadIdx();setInterval(loadIdx,60000);setInterval(()=>{if(IDX&&IDX.day===dayStr())loadRoutes()},15000);
+}
+</script>
+</body>
+</html>
