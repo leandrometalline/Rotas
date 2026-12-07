@@ -58,7 +58,7 @@ h2{font-size:13px;color:var(--mut);margin:4px 0 0;font-weight:600}
     <div><b id="kPct">–</b><span>concluído</span></div>
     <div><b id="kRun">–</b><span>motoboys em rota</span></div>
   </div>
-  <div class="clk" id="clk">--:--</div><div class="dt" id="dt"></div>
+  <div class="dt" id="pubinfo" style="text-align:right"></div><div class="clk" id="clk">--:--</div><div class="dt" id="dt"></div>
 </div>
 <main>
   <div id="map"></div>
@@ -81,7 +81,7 @@ const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([-22.
 const TILES=['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png','https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'];
 let ti=0,te=0,tl;function tiles(){if(tl)map.removeLayer(tl);te=0;tl=L.tileLayer(TILES[ti],{maxZoom:19,attribution:ti?'Tiles © Esri':'© OpenStreetMap'}).addTo(map);tl.on('tileerror',()=>{if(++te===8&&ti<TILES.length-1){ti++;tiles()}})}tiles();
 const layer=L.layerGroup().addTo(map);
-let IDX=null,R={},fitted=0;
+let IDX=null,R={},fitted=0,lastUpd=null;
 
 function ov(t,sub){$('ov').style.display=t?'grid':'none';$('ovt').innerHTML=t?esc(t)+(sub?`<small>${esc(sub)}</small>`:''):''}
 async function get(path){const r=await fetch(FB+'/'+path+'.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
@@ -95,7 +95,8 @@ async function loadIdx(){
 }
 async function loadRoutes(){
   if(!IDX||IDX.day!==dayStr())return;
-  await Promise.all(arr(IDX.rotas).map(async x=>{try{R[x.tok]=await get('r/'+x.tok)}catch(e){}}));
+  if(IDX.upd!==lastUpd){lastUpd=IDX.upd;fitted=0}
+  const nr={};await Promise.all(arr(IDX.rotas).map(async x=>{try{nr[x.tok]=await get('r/'+x.tok)}catch(e){nr[x.tok]=R[x.tok]}}));R=nr;
   draw();
 }
 function draw(){
@@ -119,6 +120,7 @@ function draw(){
       <div class="l">${nx?`Próxima: <b>${esc(nx.nome)}</b>${nx.eta?` · prev. ${esc(nx.eta)}`:''}${late?' · <span class="al">ATRASADO</span>':''}`:'<span class="okc">Todas as entregas finalizadas</span>'}</div>
       <div class="l"><span class="${posCls}">${posTxt}</span>${nok?` · <span class="al">${nok} não entregue${nok>1?'s':''}</span>`:''}</div></div>`}).join('');
   $('cards').innerHTML=cards;
+  $('pubinfo').innerHTML=`Rotas publicadas às ${IDX.upd?hm(IDX.upd):'–'}<br>Tela atualizada às ${hm(now)}`;
   $('kOk').textContent=tOk;$('kNok').textContent=tNok;$('kPen').textContent=tAll-tOk-tNok;$('kPct').textContent=tAll?Math.round((tOk+tNok)/tAll*100)+'%':'–';$('kRun').textContent=run;
   evs.sort((a,b)=>b.t-a.t);
   $('feed').innerHTML=evs.slice(0,12).map(e=>`<div class="ev"><span class="t">${hm(e.t)}</span><span class="d" style="background:${e.c}"></span><span${e.bad?' class="al"':''}>${esc(e.txt)}</span></div>`).join('')||'<div class="ev"><span></span><span></span><span style="color:var(--mut)">Nenhuma entrega finalizada ainda.</span></div>';
@@ -126,7 +128,7 @@ function draw(){
 }
 function clock(){const d=new Date();$('clk').textContent=hm(d);$('dt').textContent=d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}
 clock();setInterval(clock,10000);
-loadIdx();setInterval(loadIdx,60000);setInterval(()=>{if(IDX&&IDX.day===dayStr())loadRoutes()},15000);
+loadIdx();setInterval(loadIdx,15000);
 }
 </script>
 </body>
