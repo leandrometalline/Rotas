@@ -110,7 +110,9 @@ async function mark(id,st,mot){
 async function flush(){
   while(queue.length){const q=queue[0];
     try{const P=arr(await req('p'));const k=P.find(y=>y.id===q.id)?._k;if(k==null){queue.shift();continue}
-      await req('p/'+k,'PATCH',q.upd);queue.shift();LS.set('q_'+TOK,queue)}catch(e){break}}
+      await req('p/'+k,'PATCH',q.upd);
+      if(R&&R.ct){const u=q.upd,c={st:u.st,h:u.h,t:u.t};await fetch(FB+'/c/'+R.ct+'/s/'+q.id+'.json',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)})}
+      queue.shift();LS.set('q_'+TOK,queue)}catch(e){break}}
   if(R)render();
 }
 // ---- GPS ----
