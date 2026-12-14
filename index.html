@@ -112,7 +112,9 @@ function draw(d){
       return '<li class="'+cls+'"><span class="n">'+(x.st==='ok'?'✓':x.n)+'</span><span>'+(mine?'Sua entrega':'Entrega '+x.n)+'</span><span class="st">'+st+'</span></li>'}).join('')+
     '</ul><div class="leg">Por privacidade, as outras entregas aparecem só como números.</div></div>';
   var pos=d.pos&&isToday&&(Date.now()-d.pos.t<30*60000)?d.pos:null;
-  if(MYPT||pos)html+='<div class="card"><div class="lbl">'+(pos?'Onde está o entregador':'Local da sua entrega')+'</div><div id="map"></div><div class="leg">'+(pos?'Posição do entregador atualizada às '+hm(minOf(pos.t))+'. ':'')+(MYPT?'Laranja: sua entrega.':'')+'</div></div>';
+  var myBefore=me&&!me.st?S.filter(function(x){return !x.st&&x.n<me.n}).length:-1;
+  var coming=pos&&MYPT&&myBefore===0;
+  if(MYPT||pos)html+='<div class="card"><div class="lbl">'+(pos?'Onde está o entregador':'Local da sua entrega')+'</div><div id="map"></div><div class="leg">'+(coming?'<b id="rinfo">O entregador está a caminho da sua entrega.</b> ':'')+(pos?'Posição do entregador atualizada às '+hm(minOf(pos.t))+'. ':'')+(MYPT?'Laranja: sua entrega.':'')+(pos&&MYPT&&myBefore>0?' O caminho até você aparece quando a sua for a próxima entrega.':'')+'</div></div>';
   html+='<div class="foot">Atualizado às '+hm(nowMin())+' · esta página se atualiza sozinha.</div>';
   $('main').innerHTML=html;
   if((MYPT||pos)&&window.L){map=L.map('map',{zoomControl:true,attributionControl:true,scrollWheelZoom:false});
@@ -120,7 +122,15 @@ function draw(d){
     var pts=[];
     if(MYPT){L.marker(MYPT,{icon:L.divIcon({className:'',html:'<div class="mk me">Você</div>',iconSize:[40,40],iconAnchor:[20,20]})}).addTo(map);pts.push(MYPT)}
     if(pos){L.marker([pos.lat,pos.lng],{zIndexOffset:500,icon:L.divIcon({className:'',html:'<div class="mk mb">🛵</div>',iconSize:[40,40],iconAnchor:[20,20]})}).addTo(map);pts.push([pos.lat,pos.lng])}
-    if(pts.length>1)map.fitBounds(pts,{padding:[40,40],maxZoom:15});else map.setView(pts[0],15);}
+    if(pts.length>1)map.fitBounds(pts,{padding:[40,40],maxZoom:15});else map.setView(pts[0],15);
+    if(coming){var mm=map,u='https://router.project-osrm.org/route/v1/driving/'+pos.lng+','+pos.lat+';'+MYPT[1]+','+MYPT[0]+'?overview=full&geometries=geojson';
+      fetch(u).then(function(r){return r.json()}).then(function(j){if(j.code!=='Ok'||mm!==map)return;var rt=j.routes[0];
+        var ll=rt.geometry.coordinates.map(function(c){return[c[1],c[0]]});
+        L.polyline(ll,{color:'#ffffff',weight:9,opacity:.9}).addTo(mm);L.polyline(ll,{color:'#1a73e8',weight:5,opacity:.95}).addTo(mm);
+        mm.fitBounds(ll,{padding:[40,40],maxZoom:16});
+        var km=rt.distance/1000,mi=Math.max(1,Math.round(rt.duration/60));var el=$('rinfo');
+        if(el)el.textContent='O entregador está vindo até você: '+(km<1?Math.round(km*1000)+' m':km.toFixed(1).replace('.',',')+' km')+', cerca de '+mi+' min.';
+      }).catch(function(){})}}
 }
 load();setInterval(load,60000);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')load()});
