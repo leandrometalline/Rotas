@@ -722,6 +722,7 @@ async function publish(){
       const met=metrics(r);rmeta[m]=rmeta[m]||{};rmeta[m].ct=rmeta[m].ct||rnd();
       const cs={};r.forEach((s,q)=>{const pv=prev[s.i]||{};cs[s.i]={n:q+1,eta:met.etas[q]!=null?hm(met.etas[q]):'',...(pv.st?{st:pv.st,h:pv.h||'',t:pv.t||0}:{})}});
       await fetch(fbUrl()+'/c/'+rmeta[m].ct+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:dayStr(),rota:m+1,saida:rmeta[m].hs||$('hs').value,upd:Date.now(),tot:r.length,s:cs})}).then(x=>{if(!x.ok)throw new Error('Firebase respondeu '+x.status+' no link do cliente (atualize as regras do banco)')});
+      for(const s of r){s.kt=s.kt||rnd();await fetch(fbUrl()+'/k/'+s.kt+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({ct:rmeta[m].ct,id:s.i,lat:+s.lat.toFixed(5),lng:+s.lng.toFixed(5),day:dayStr()})}).then(x=>{if(!x.ok)throw new Error('Firebase respondeu '+x.status+' no mapa do cliente (atualize as regras do banco)')})}
       rmeta[m].lk=true;rmeta[m].pub=r.map(x=>x.i).join(',');
       await fbReq(toks[m],'PATCH',{ct:rmeta[m].ct,day:dayStr(),nome:mlabel(m),cor:COLORS[m%COLORS.length],obs:robs[m]||'',upd:Date.now(),
         base:{t:depot.txt,lat:depot.lat,lng:depot.lng},
@@ -766,7 +767,9 @@ for(const id of ['fb','mpg']){$(id).value=LS.get('p_'+id,'')||DEFS[id];$(id).add
 document.addEventListener('focusout',()=>{if(pendingRender){pendingRender=false;setTimeout(()=>{const a=document.activeElement;if(!(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))render();else pendingRender=true},50)}});
 // ---------- link do cliente ----------
 function clientBase(){return $('mpg').value.trim().replace(/[^/]*$/,'')+'cliente.html'}
-function clientLink(m,id){const ct=rmeta[m]&&rmeta[m].ct;if(!ct)return'';return clientBase()+'#'+fbUrl().replace(/^https?:\/\//,'')+'/'+ct+(id!=null?'/'+id:'')}
+function clientLink(m,id){const ct=rmeta[m]&&rmeta[m].ct;if(!ct)return'';const host=fbUrl().replace(/^https?:\/\//,'');
+  if(id!=null){const s=stops.find(x=>x.i===id);if(s&&s.kt)return clientBase()+'#'+host+'/s/'+s.kt}
+  return clientBase()+'#'+host+'/'+ct+(id!=null?'/'+id:'')}
 function clientMsg(s){return `Olá! Sua entrega da Metal Line${s.doc&&s.doc!=='manual'?' (pedido '+s.doc+')':''} sai hoje. Acompanhe a previsão de chegada por este link:\n${clientLink(s.moto,s.i)}`}
 // ---------- histórico ----------
 const ttok=()=>{const v=$('ttk').value.trim().toLowerCase();return /^[0-9a-f]{32,}$/.test(v)?v:LS.get('ttok','')};
