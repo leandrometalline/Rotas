@@ -118,7 +118,8 @@ async function flush(){
 // ---- GPS ----
 async function sendPos(force){
   if(!lastPos)return;const now=Date.now();if(!force&&now-lastSent<20000)return;
-  try{await req('pos','PUT',{lat:lastPos.lat,lng:lastPos.lng,acc:lastPos.acc,t:now});lastSent=now;if(watch!=null)render()}catch(e){}
+  try{await req('pos','PUT',{lat:lastPos.lat,lng:lastPos.lng,acc:lastPos.acc,t:now});lastSent=now;
+    if(R&&R.ct)fetch(FB+'/c/'+R.ct+'/pos.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({lat:+lastPos.lat.toFixed(4),lng:+lastPos.lng.toFixed(4),t:now})}).catch(function(){});if(watch!=null)render()}catch(e){}
 }
 async function keepAwake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen')}catch(e){}}
 function gpsOn(){
