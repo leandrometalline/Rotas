@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12324f">
+<title>Acompanhe sua entrega – Metal Line</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--c:#12324f;--bg:#f2f4f7;--ink:#15191e;--mut:#5d6670;--line:#dde1e6;--ok:#1f7a3d;--bad:#b3261e;--acc:#e65100}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--c);color:#fff;padding:18px 18px 22px}
+header .b{font-size:13px;opacity:.8;letter-spacing:.3px}
+header h1{font-size:22px;margin:4px 0 0}
+main{max-width:560px;margin:-12px auto 0;padding:0 14px 30px}
+.card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.big{font-size:30px;font-weight:800;line-height:1.1;margin:6px 0}
+.lbl{font-size:14px;color:var(--mut)}
+.ok .big{color:var(--ok)}.nok .big{color:var(--bad);font-size:22px}
+.row{display:flex;gap:12px;margin-top:14px}
+.row div{flex:1;background:var(--bg);border-radius:10px;padding:10px;text-align:center}
+.row b{display:block;font-size:24px}
+.row span{font-size:12px;color:var(--mut)}
+.bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:14px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dots span{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--bg);color:var(--mut);border:2px solid transparent}
+.dots .d-ok{background:var(--ok);color:#fff}
+.dots .d-nok{background:#9aa3ab;color:#fff}
+.dots .me{border-color:var(--acc);background:#fff3e0;color:var(--acc)}
+.dots .me.d-ok{background:var(--ok);color:#fff;border-color:var(--acc)}
+.leg{font-size:12px;color:var(--mut);margin-top:8px}
+#map{height:300px;border-radius:12px;margin-top:10px;background:#e8ecf0;z-index:0}
+.mk{color:#fff;font:800 12px/1 system-ui;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);border-radius:50%}
+.mk.me{background:var(--acc);width:40px;height:40px}
+.mk.mb{background:#1a73e8;width:40px;height:40px}
+.etas{list-style:none;margin:10px 0 0;padding:0}
+.etas li{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:8px 6px;border-top:1px solid var(--line);font-size:15px}
+.etas li.mine{background:#fff3e0;border-radius:8px;font-weight:700}
+.etas .n{width:30px;height:30px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--mut)}
+.etas .ok .n,.etas li.ok .n{background:var(--ok);color:#fff}
+.etas li.nok .n{background:#9aa3ab;color:#fff}
+.etas .st{font-size:13px;color:var(--mut);text-align:right;white-space:nowrap}
+.etas li.ok .st{color:var(--ok);font-weight:700}
+.foot{text-align:center;font-size:12px;color:var(--mut)}
+.msg{text-align:center;color:var(--mut);padding:24px 8px}
+</style>
+</head>
+<body>
+<header><div class="b">METAL LINE · ENTREGAS</div><h1>Acompanhe sua entrega</h1></header>
+<main id="main"><div class="card msg">Carregando…</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+var DEF_FB='metalline-roteirizador-default-rtdb.firebaseio.com';
+var h=decodeURIComponent(location.hash.slice(1)).split('/');
+if(h.length===1&&/^[0-9a-f]{32,}$/.test(h[0]))h=[DEF_FB,'s',h[0]];
+var FB='https://'+h[0],CT=h[1]||'',ME=h[2]!=null&&h[2]!==''?h[2]:null,KT=null,MYPT=null,map=null,lay=null,fitDone=false;
+if(h[1]==='s'){KT=h[2]||'';CT='';ME=null}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pad(n){return(n<10?'0':'')+n}
+function hm(min){min=Math.round(min);return pad(Math.floor(min/60)%24)+':'+pad(min%60)}
+function toMin(s){var m=/^(\d\d):(\d\d)$/.exec(s||'');return m?+m[1]*60+ +m[2]:null}
+function minOf(t){var d=new Date(t);return d.getHours()*60+d.getMinutes()}
+function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function nowMin(){var d=new Date();return d.getHours()*60+d.getMinutes()}
+
+function load(){
+  if(KT&&!CT){if(KT.length<32){$('main').innerHTML='<div class="card msg">Link inválido. Peça um novo link à Metal Line.</div>';return}
+    fetch(FB+'/k/'+KT+'.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(k){
+      if(!k){$('main').innerHTML='<div class="card msg">Não encontramos esta entrega. Fale com a Metal Line.</div>';return}
+      CT=k.ct;ME=String(k.id);if(k.lat!=null)MYPT=[k.lat,k.lng];load()}).catch(function(){$('main').innerHTML='<div class="card msg">Sem conexão no momento. Tentando de novo…</div>'});return}
+  if(!h[0]||CT.length<32){$('main').innerHTML='<div class="card msg">Link inválido. Peça um novo link à Metal Line.</div>';return}
+  fetch(FB+'/c/'+CT+'.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(draw).catch(function(){
+    if(!draw.done)$('main').innerHTML='<div class="card msg">Sem conexão no momento. Tentando de novo…</div>'});
+}
+function draw(d){
+  draw.done=true;
+  if(!d){$('main').innerHTML='<div class="card msg">Não encontramos esta entrega. Fale com a Metal Line.</div>';return}
+  var S=[];for(var k in (d.s||{}))S.push({id:k,n:d.s[k].n,eta:d.s[k].eta,st:d.s[k].st,h:d.s[k].h,t:d.s[k].t});
+  S.sort(function(a,b){return a.n-b.n});
+  var tot=S.length,ok=S.filter(function(x){return x.st==='ok'}).length,nok=S.filter(function(x){return x.st==='nok'}).length,done=ok+nok;
+  var me=ME!=null?S.filter(function(x){return String(x.id)===String(ME)})[0]:null;
+  // atraso medido na última entrega finalizada
+  var last=S.filter(function(x){return x.st&&x.t&&toMin(x.eta)!=null}).sort(function(a,b){return b.n-a.n})[0];
+  var delay=last?Math.max(-10,Math.min(240,minOf(last.t)-toMin(last.eta))):0;
+  var isToday=d.day===today(),html='';
+  if(!isToday)html+='<div class="card msg">Este link é da entrega do dia '+esc((d.day||'').split('-').reverse().join('/'))+'.</div>';
+  if(me){
+    if(me.st==='ok')html+='<div class="card ok"><div class="lbl">Sua entrega</div><div class="big">✓ Entregue</div><div class="lbl">às '+esc(me.h||'')+'. Obrigado pela preferência!</div></div>';
+    else if(me.st==='nok')html+='<div class="card nok"><div class="lbl">Sua entrega</div><div class="big">Não foi possível entregar</div><div class="lbl">Fale com a Metal Line para combinar uma nova entrega.</div></div>';
+    else{
+      var est=toMin(me.eta);var before=S.filter(function(x){return !x.st&&x.n<me.n}).length;
+      var txt='';
+      if(est!=null){est=est+delay;if(isToday)est=Math.max(est,nowMin()+5+before*4);txt='por volta de '+hm(est)+'<div class="lbl" style="font-weight:400;margin-top:4px">(entre '+hm(est-10)+' e '+hm(est+15)+')</div>'}
+      var started=done>0;var sai=toMin(d.saida);
+      html+='<div class="card"><div class="lbl">Previsão de chegada</div><div class="big">'+(txt||'Hoje')+'</div>'+
+        '<div class="lbl">'+(started?(before?(before>1?'Faltam <b>'+before+'</b> entregas antes da sua.':'Falta <b>1</b> entrega antes da sua.'):'<b>Você é a próxima entrega!</b>'):(sai!=null&&isToday&&nowMin()<sai?'O entregador sai às '+esc(d.saida)+'.':'O entregador já está a caminho das primeiras entregas.'))+'</div>'+
+        '<div class="row"><div><b>'+me.n+'º</b><span>sua posição na rota</span></div><div><b>'+done+' de '+tot+'</b><span>entregas feitas</span></div></div></div>';
+    }
+  }else html+='<div class="card"><div class="lbl">Rota de entregas de hoje</div><div class="big">'+done+' de '+tot+'</div><div class="lbl">entregas finalizadas</div></div>';
+  // previsões ajustadas pelo atraso real
+  var nm=nowMin(),cum=0;
+  function estOf(x){var e=toMin(x.eta);if(e==null)return null;e+=delay;return e}
+  var pendBefore=0;
+  html+='<div class="card"><div class="lbl">Horários previstos da rota</div><div class="bar"><i style="width:'+(tot?done/tot*100:0)+'%"></i></div><ul class="etas">'+
+    S.map(function(x){var mine=me&&String(x.id)===String(me.id);var cls=(x.st||'')+(mine?' mine':'');var st;
+      if(x.st==='ok')st='✓ entregue '+esc(x.h||'');else if(x.st==='nok')st='não entregue';
+      else{var e=estOf(x);if(e!=null&&isToday){e=Math.max(e,nm+5+pendBefore*4)}pendBefore++;st=e!=null?'prev. '+hm(e):'—'}
+      return '<li class="'+cls+'"><span class="n">'+(x.st==='ok'?'✓':x.n)+'</span><span>'+(mine?'Sua entrega':'Entrega '+x.n)+'</span><span class="st">'+st+'</span></li>'}).join('')+
+    '</ul><div class="leg">Por privacidade, as outras entregas aparecem só como números.</div></div>';
+  var pos=d.pos&&isToday&&(Date.now()-d.pos.t<30*60000)?d.pos:null;
+  if(MYPT||pos)html+='<div class="card"><div class="lbl">'+(pos?'Onde está o entregador':'Local da sua entrega')+'</div><div id="map"></div><div class="leg">'+(pos?'Posição do entregador atualizada às '+hm(minOf(pos.t))+'. ':'')+(MYPT?'Laranja: sua entrega.':'')+'</div></div>';
+  html+='<div class="foot">Atualizado às '+hm(nowMin())+' · esta página se atualiza sozinha.</div>';
+  $('main').innerHTML=html;
+  if((MYPT||pos)&&window.L){map=L.map('map',{zoomControl:true,attributionControl:true,scrollWheelZoom:false});
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+    var pts=[];
+    if(MYPT){L.marker(MYPT,{icon:L.divIcon({className:'',html:'<div class="mk me">Você</div>',iconSize:[40,40],iconAnchor:[20,20]})}).addTo(map);pts.push(MYPT)}
+    if(pos){L.marker([pos.lat,pos.lng],{zIndexOffset:500,icon:L.divIcon({className:'',html:'<div class="mk mb">🛵</div>',iconSize:[40,40],iconAnchor:[20,20]})}).addTo(map);pts.push([pos.lat,pos.lng])}
+    if(pts.length>1)map.fitBounds(pts,{padding:[40,40],maxZoom:15});else map.setView(pts[0],15);}
+}
+load();setInterval(load,60000);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')load()});
+}
+</script>
+</body>
+</html>
