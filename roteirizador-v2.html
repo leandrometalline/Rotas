@@ -112,7 +112,7 @@ li.done{opacity:.6}
 <main>
 <div id="side">
   <div class="card">
-    <h2>1. Entregas do dia</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">1. Entregas do dia</h2><span id="clr"><button class="sm" id="bClr">🧹 Limpar roteirização</button></span></div>
     <input type="file" id="file" accept=".xlsx,.xls,.csv">
     <div class="note">Use a planilha exportada do sistema (aba Atividades). Se quiser mandar recado ao entregador, crie uma coluna <b>Observação</b>. Os dados ficam neste computador; só o endereço é enviado ao serviço de mapas.</div>
     <h2 style="margin-top:12px">2. Saída</h2>
@@ -690,10 +690,14 @@ function drawVis(){
 }
 function setVis(fn){fn();render.refit=true;render()}
 // ---------- estado do dia ----------
-function snap(){return{day:histDay||dayStr(),upd:Date.now(),stops,routes:routes.map(r=>r.map(s=>s.i)),depot,robs,toks,rmeta}}
+function snap(){return{day:histDay?histDay.slice(0,10):dayStr(),sess:histDay||ensureSess(),upd:Date.now(),stops,routes:routes.map(r=>r.map(s=>s.i)),depot,robs,toks,rmeta}}
 function saveState(){if(histDay)return;try{LS.set('state',snap())}catch(e){}}
 const toArr=(x,n)=>{if(Array.isArray(x))return x;const a=[];if(x)for(const k in x)a[+k]=x[k];if(n!=null)a.length=Math.max(a.length,n);return a};
+let sess=null;
+function ensureSess(){if(!sess||sess.slice(0,10)!==dayStr()){const d=new Date();sess=dayStr()+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')}return sess}
+const fmtKey=k=>{const p=String(k).split('_');return p[0].split('-').reverse().join('/')+(p[1]?' · turno das '+p[1].slice(0,2)+':'+p[1].slice(2):'')};
 function applySnap(st){
+  if(!histDay)sess=st.sess||null;
   stops=toArr(st.stops).filter(Boolean);depot=st.depot||null;
   routes=toArr(st.routes).map(r=>toArr(r).filter(i=>i!=null).map(i=>stops.find(s=>s.i===i)).filter(Boolean));
   const n=routes.length;robs=toArr(st.robs,n);toks=toArr(st.toks,n);rmeta=toArr(st.rmeta,n).map(x=>x||{});
@@ -775,7 +779,7 @@ function clientMsg(s){return `Olá! Sua entrega da Metal Line${s.doc&&s.doc!=='m
 const ttok=()=>{const v=$('ttk').value.trim().toLowerCase();return /^[0-9a-f]{32,}$/.test(v)?v:LS.get('ttok','')};
 let histT=null,histLast=0;
 function saveHist(now){if(!fbUrl()||!ttok()||!routes.length)return;clearTimeout(histT);
-  const go=async()=>{histLast=Date.now();try{const r=await fetch(fbUrl()+'/h/'+ttok()+'/'+(histDay||dayStr())+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(snap())});
+  const go=async()=>{histLast=Date.now();try{const r=await fetch(fbUrl()+'/h/'+ttok()+'/'+(histDay||ensureSess())+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(snap())});
     if(!r.ok)throw new Error(r.status);if(now)$('hist').innerHTML='<div class="note">Dia salvo no histórico às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.</div>'}catch(e){$('hist').innerHTML='<div class="note" style="color:var(--bad)">Não consegui salvar no histórico ('+esc(e.message)+'). Confira as regras do banco.</div>'}};
   if(now)go();else histT=setTimeout(go,Math.max(0,30000-(Date.now()-histLast)));}
 $('bHsave').onclick=()=>{if(!routes.length){status('Não há rotas para salvar.');return}if(!ttok()){status('Publique as rotas uma vez (isso cria o código da torre, usado também pelo histórico).');return}saveHist(true)};
@@ -784,19 +788,32 @@ $('bHist').onclick=async()=>{
   $('hist').innerHTML='<div class="note">Carregando…</div>';
   try{const r=await fetch(fbUrl()+'/h/'+ttok()+'.json?shallow=true');if(!r.ok)throw new Error(r.status);const j=await r.json()||{};
     const days=Object.keys(j).sort().reverse();
-    $('hist').innerHTML=days.length?days.map(d=>`<div class="hday"><span>${esc(d.split('-').reverse().join('/'))}</span><button class="sm" data-hopen="${esc(d)}">Abrir</button></div>`).join(''):'<div class="note">Nenhum dia salvo ainda. O dia é salvo quando você publica as rotas.</div>';
+    $('hist').innerHTML=days.length?days.map(d=>`<div class="hday"><span>${esc(fmtKey(d))}</span><button class="sm" data-hopen="${esc(d)}">Abrir</button></div>`).join(''):'<div class="note">Nenhum dia salvo ainda. O dia é salvo quando você publica as rotas.</div>';
   }catch(e){$('hist').innerHTML='<div class="note" style="color:var(--bad)">Não consegui abrir o histórico ('+esc(e.message)+'). Confira as regras do banco.</div>'}};
 async function openHist(day){
   try{const r=await fetch(fbUrl()+'/h/'+ttok()+'/'+day+'.json');if(!r.ok)throw new Error(r.status);const st=await r.json();if(!st)throw new Error('vazio');
     if(!histDay)saveState();
     histDay=day;applySnap(st);clearInterval(pollT);
-    $('hbar').innerHTML=`<div class="card"><h2>Vendo o histórico de ${esc(day.split('-').reverse().join('/'))}</h2><div class="note">Dá para conferir, imprimir romaneio e baixar a planilha. Para trabalhar nas rotas de hoje, volte:</div><div class="btns"><button class="pri" data-hback="1">Voltar para hoje</button></div></div>`;
+    $('hbar').innerHTML=`<div class="card"><h2>Vendo o histórico de ${esc(fmtKey(day))}</h2><div class="note">Dá para conferir, imprimir romaneio e baixar a planilha. Para trabalhar nas rotas de hoje, volte:</div><div class="btns"><button class="pri" data-hback="1">Voltar para hoje</button></div></div>`;
     render.refit=true;render();if(toks.some(Boolean))startPoll();
-    status(`Histórico de ${day.split('-').reverse().join('/')} aberto (${routes.flat().length} entregas em ${routes.length} rotas).`);
+    status(`Histórico de ${fmtKey(day)} aberto (${routes.flat().length} entregas em ${routes.length} rotas).`);
   }catch(e){status('Não consegui abrir esse dia: '+e.message)}}
 function backToday(){histDay=null;$('hbar').innerHTML='';clearInterval(pollT);stops=[];routes=[];rmeta=[];toks=[];robs=[];live={};
   const st=LS.get('state',null);if(st&&st.day===dayStr()&&st.stops?.length){applySnap(st);if(toks.some(Boolean)&&fbUrl())startPoll()}
   render.refit=true;render();status('De volta às rotas de hoje.')}
+// ---------- limpar roteirização ----------
+function clrUI(ask){$('clr').innerHTML=ask?'<span style="font-size:12px;color:var(--bad)">Apagar tudo da tela?</span> <button class="sm pri" id="bClrOk" style="background:var(--bad);border-color:var(--bad)">Sim, limpar</button> <button class="sm" id="bClrNo">Cancelar</button>':'<button class="sm" id="bClr">🧹 Limpar roteirização</button>'}
+async function clearAll(){
+  if(routes.length&&toks.some(Boolean))saveHist(true);
+  await sleep(300);
+  clearInterval(pollT);pollT=null;
+  stops=[];routes=[];rmeta=[];toks=[];robs=[];live={};hidden=new Set();editing=new Set();M=null;matrixKey='';sess=null;histDay=null;
+  try{localStorage.removeItem('rml_state')}catch(e){}
+  $('file').value='';$('hbar').innerHTML='';$('lv').textContent='Depois de publicar, o link de cada motoboy vai junto na mensagem do WhatsApp.';
+  render.fitted=false;clrUI(false);render();
+  status('Roteirização limpa. A rota anterior ficou salva no Histórico e os links dos motoboys continuam funcionando. Carregue a planilha do próximo turno.');
+}
+$('clr').addEventListener('click',e=>{const id=e.target.id;if(id==='bClr'){if(!stops.length){status('Não há nada para limpar.');return}clrUI(true)}else if(id==='bClrNo')clrUI(false);else if(id==='bClrOk')clearAll()});
 function status(t){$('status').textContent=t}
 function prog(f){$('pg').style.width=(f*100)+'%'}
 loadState();
