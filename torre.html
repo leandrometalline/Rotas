@@ -18,17 +18,27 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,-ap
 .kp div{text-align:center}
 .kp b{display:block;font-size:30px;font-variant-numeric:tabular-nums;line-height:1.1}
 .kp span{font-size:12px;color:var(--mut)}
-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 470px;min-height:0}
+main{flex:1;display:grid;grid-template-columns:minmax(0,60fr) minmax(0,40fr);min-height:0}
 #map{height:100%;background:#1b2632}
-aside{border-left:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;padding:12px;gap:10px}
-#cards{display:flex;flex-direction:column;gap:10px;overflow:hidden}
-.rc{background:var(--panel);border-radius:10px;padding:10px 12px;border-left:7px solid var(--c)}
+aside{border-left:1px solid var(--line);overflow:hidden;padding:10px;font-size:var(--fs,15px);display:flex;min-height:0}
+#cards{display:grid;gap:10px;flex:1;min-height:0;align-items:stretch}
+.rc{background:var(--panel);border-radius:10px;padding:9px 10px;border-top:6px solid var(--c);overflow:hidden;min-height:0;display:flex;flex-direction:column}
+.rc .zn{font-size:.85em;color:var(--c);font-weight:800;text-transform:uppercase;letter-spacing:.3px;filter:brightness(1.35)}
+.rc>*{flex:none}
+ol.ls{list-style:none;margin:6px 0 0;padding:0}
+ol.ls li{display:grid;grid-template-columns:1.7em minmax(0,1fr) auto;gap:6px;align-items:center;padding:.22em 0;border-top:1px solid var(--line);font-size:1em;line-height:1.25}
+ol.ls .n{width:1.55em;height:1.55em;border-radius:50%;display:grid;place-items:center;font-size:.78em;font-weight:800;background:#0a121a;color:var(--mut)}
+ol.ls .cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.ls .s{font-size:.82em;font-weight:700;white-space:nowrap;color:var(--mut)}
+ol.ls li.ok .n{background:var(--ok);color:#fff}ol.ls li.ok .s{color:var(--ok)}ol.ls li.ok .cn{color:var(--mut)}
+ol.ls li.nok .n{background:var(--bad);color:#fff}ol.ls li.nok .s{color:var(--bad)}
+ol.ls li.nx{background:rgba(255,255,255,.07);border-radius:6px}ol.ls li.nx .s{color:var(--warn)}ol.ls li.nx .cn{font-weight:700}
 .rc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.rc .nm{font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rc .ct{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc .nm{font-weight:700;font-size:1.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc .ct{font-size:1.25em;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar{height:9px;background:#0a121a;border-radius:5px;overflow:hidden;margin:6px 0;display:flex}
 .bar i{display:block;height:100%}
-.rc .l{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc .l{font-size:.85em;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc .l b{color:var(--ink);font-weight:600}
 .al{color:var(--bad)!important;font-weight:700}
 .wr{color:var(--warn)!important;font-weight:700}
@@ -62,7 +72,7 @@ h2{font-size:13px;color:var(--mut);margin:4px 0 0;font-weight:600}
 </div>
 <main>
   <div id="map"></div>
-  <aside><div id="cards"></div><h2>Últimos acontecimentos</h2><div id="feed"></div></aside>
+  <aside id="aside"><div id="cards"></div></aside>
 </main>
 <div id="ov"><div id="ovt">Carregando…</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -115,17 +125,37 @@ function draw(){
       L.marker([d.pos.lat,d.pos.lng],{zIndexOffset:1000,icon:L.divIcon({className:'',html:`<div class="bike${age>15?' old':''}" style="background:${c}">M${(x.nome.match(/^Motoboy (\d+)/)||[0,ri+1])[1]}</div>`,iconSize:[44,44],iconAnchor:[22,22]})}).addTo(layer);pts.push([d.pos.lat,d.pos.lng])}
     if(!nx){posTxt='Rota concluída';posCls='okc'}
     const late=nx&&toMin(nx.eta)!=null&&nowMin-toMin(nx.eta)>20;
-    return `<div class="rc" style="--c:${c}"><div class="h"><span class="nm">${esc(x.nome)}</span><span class="ct">${ok}/${n}</span></div>
+    const nmShort=x.nome.replace(/^Motoboy \d+ – /,'');
+    return `<div class="rc" style="--c:${c}"><div class="h"><span class="nm">${esc(nmShort)}</span><span class="ct">${ok}/${n}</span></div>
+      ${x.zona?`<div class="zn">Rota ${esc(x.zona)}</div>`:''}
       <div class="bar"><i style="width:${n?ok/n*100:0}%;background:var(--ok)"></i><i style="width:${n?nok/n*100:0}%;background:var(--bad)"></i></div>
-      <div class="l">${nx?`Próxima: <b>${esc(nx.nome)}</b>${nx.eta?` · prev. ${esc(nx.eta)}`:''}${late?' · <span class="al">ATRASADO</span>':''}`:'<span class="okc">Todas as entregas finalizadas</span>'}</div>
-      <div class="l"><span class="${posCls}">${posTxt}</span>${nok?` · <span class="al">${nok} não entregue${nok>1?'s':''}</span>`:''}</div></div>`}).join('');
+      <div class="l"><span class="${posCls}">${posTxt}</span>${late?' · <span class="al">ATRASADO</span>':''}</div>
+      <ol class="ls">${P.map((p,i)=>{const isNx=nx&&p===nx;const cls=p.st==='ok'?'ok':p.st==='nok'?'nok':isNx?'nx':'';
+        const st=p.st==='ok'?esc(p.h||'ok'):p.st==='nok'?'Não entregue':isNx?'Próxima '+esc(p.eta||''):esc(p.eta||'pendente');
+        return `<li class="${cls}"><span class="n">${p.st==='ok'?'✓':p.st==='nok'?'✕':i+1}</span><span class="cn">${esc(p.nome)}</span><span class="s">${st}</span></li>`}).join('')}</ol></div>`}).join('');
   $('cards').innerHTML=cards;
   $('pubinfo').innerHTML=`Rotas publicadas às ${IDX.upd?hm(IDX.upd):'–'}<br>Tela atualizada às ${hm(now)}`;
   $('kOk').textContent=tOk;$('kNok').textContent=tNok;$('kPen').textContent=tAll-tOk-tNok;$('kPct').textContent=tAll?Math.round((tOk+tNok)/tAll*100)+'%':'–';$('kRun').textContent=run;
-  evs.sort((a,b)=>b.t-a.t);
-  $('feed').innerHTML=evs.slice(0,12).map(e=>`<div class="ev"><span class="t">${hm(e.t)}</span><span class="d" style="background:${e.c}"></span><span${e.bad?' class="al"':''}>${esc(e.txt)}</span></div>`).join('')||'<div class="ev"><span></span><span></span><span style="color:var(--mut)">Nenhuma entrega finalizada ainda.</span></div>';
+  fitText();
   if(pts.length&&(!fitted||now-fitted>5*60000)){map.fitBounds(pts,{padding:[40,40]});fitted=now}
 }
+// escolhe a grade (colunas x fileiras) e o tamanho de letra para tudo caber, sem rolar
+function fitText(){const a=$('aside'),g=$('cards');if(!a||!g)return;const C=[...g.children];const n=C.length;
+  if(window.matchMedia('(max-width:1100px)').matches){g.style.gridTemplateColumns='1fr';g.style.gridTemplateRows='';a.style.setProperty('--fs','15px');return}
+  if(!n)return;
+  const setL=cols=>{const rows=Math.ceil(n/cols);g.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;g.style.gridTemplateRows=`repeat(${rows},minmax(0,1fr))`};
+  const names=[...g.querySelectorAll('.cn')];
+  const ok=()=>{if(g.scrollHeight>g.clientHeight+2||!C.every(c=>c.scrollHeight<=c.clientHeight+2))return false;
+    const cut=names.filter(e=>e.scrollWidth>e.clientWidth+1).length;return cut<=Math.ceil(names.length*0.12)};
+  const best=cols=>{setL(cols);if(C[0].clientWidth<210)return 0;let lo=9,hi=22;
+    a.style.setProperty('--fs',lo+'px');if(!ok())return lo-0.5;
+    while(hi-lo>0.25){const m=(lo+hi)/2;a.style.setProperty('--fs',m+'px');if(ok())lo=m;else hi=m}return lo};
+  const res=[];for(let c=1;c<=Math.min(n,4);c++)res.push({c,fs:best(c)});
+  let pick=res.reduce((x,y)=>y.fs>x.fs+0.5?y:x);
+  // 6 motoboys: preferir 3 fileiras de 2, se a letra ficar boa de ler
+  if(n===6){const two=res.find(r=>r.c===2);if(two&&two.fs>=13)pick=two}
+  setL(pick.c);a.style.setProperty('--fs',Math.max(9,Math.floor(pick.fs*2)/2)+'px');}
+window.addEventListener('resize',()=>{if(IDX)fitText()});
 function clock(){const d=new Date();$('clk').textContent=hm(d);$('dt').textContent=d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}
 clock();setInterval(clock,10000);
 loadIdx();setInterval(loadIdx,15000);
